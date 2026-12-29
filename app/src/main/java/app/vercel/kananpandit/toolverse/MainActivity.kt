@@ -53,7 +53,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private lateinit var progressBar: ProgressBar
-    private lateinit var splashView: LinearLayout
+    private lateinit var splashView: FrameLayout
     private lateinit var offlineView: LinearLayout
     private var splashDismissed = false
 
@@ -354,24 +354,53 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
-    private fun buildSplashView(): LinearLayout {
+    private fun buildSplashView(): FrameLayout {
         val density = resources.displayMetrics.density
-        val iconPx = (96 * density).toInt()
-        return LinearLayout(this).apply {
+        val iconPx = (92 * density).toInt()
+        val padFrame = (10 * density).toInt()
+
+        val rootSplash = FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor("#11224D"),
+                    Color.parseColor("#080F21"),
+                    Color.parseColor("#040711")
+                )
+            )
+        }
+
+        val center = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#080F21"))
+            alpha = 0f
+            scaleX = 0.90f
+            scaleY = 0.90f
             setPadding((32 * density).toInt(), (32 * density).toInt(), (32 * density).toInt(), (32 * density).toInt())
 
-            addView(ImageView(this@MainActivity).apply {
-                setImageResource(R.mipmap.ic_launcher)
-                layoutParams = LinearLayout.LayoutParams(iconPx, iconPx).apply {
-                    bottomMargin = (18 * density).toInt()
+            val iconFrame = FrameLayout(this@MainActivity).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.parseColor("#1A38BDF8"))
+                    cornerRadius = 28 * density
+                    setStroke((1.5f * density).toInt(), Color.parseColor("#6638BDF8"))
                 }
-            })
+                setPadding(padFrame, padFrame, padFrame, padFrame)
+                elevation = 12 * density
+                addView(ImageView(this@MainActivity).apply {
+                    setImageResource(R.mipmap.ic_launcher)
+                    layoutParams = FrameLayout.LayoutParams(iconPx, iconPx)
+                })
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = (20 * density).toInt() }
+            }
+            addView(iconFrame)
+
             addView(TextView(this@MainActivity).apply {
                 text = "KP ToolVerse"
-                textSize = 24f
+                textSize = 27f
+                letterSpacing = 0.03f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
@@ -379,16 +408,53 @@ class MainActivity : AppCompatActivity() {
             addView(TextView(this@MainActivity).apply {
                 text = "Free · Safe · Fast · Reliable"
                 textSize = 13f
-                setTextColor(Color.parseColor("#94A3B8"))
+                letterSpacing = 0.04f
+                setTextColor(Color.parseColor("#93C5FD"))
                 gravity = Gravity.CENTER
-                setPadding(0, (6 * density).toInt(), 0, (26 * density).toInt())
+                setPadding(0, (6 * density).toInt(), 0, (28 * density).toInt())
             })
             addView(ProgressBar(this@MainActivity).apply {
                 isIndeterminate = true
                 indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#FACC15"))
-                layoutParams = LinearLayout.LayoutParams((36 * density).toInt(), (36 * density).toInt())
+                layoutParams = LinearLayout.LayoutParams((32 * density).toInt(), (32 * density).toInt())
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Opening studio…"
+                textSize = 11.5f
+                setTextColor(Color.parseColor("#64748B"))
+                gravity = Gravity.CENTER
+                setPadding(0, (12 * density).toInt(), 0, 0)
             })
         }
+
+        val footer = TextView(this).apply {
+            text = "v${BuildConfig.VERSION_NAME} · Built by Kanan Pandit"
+            textSize = 11.5f
+            letterSpacing = 0.03f
+            setTextColor(Color.parseColor("#475569"))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, (28 * density).toInt())
+        }
+
+        rootSplash.addView(center, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER
+        ))
+        rootSplash.addView(footer, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM
+        ))
+
+        center.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(420L)
+            .start()
+
+        return rootSplash
     }
 
     private fun hideSplash() {

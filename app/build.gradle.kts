@@ -77,4 +77,5 @@ dependencies {
     implementation("androidx.webkit:webkit:1.11.0")
     implementation("androidx.activity:activity-ktx:1.9.1")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 }
