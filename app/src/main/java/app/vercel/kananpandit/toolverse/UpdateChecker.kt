@@ -1,4 +1,4 @@
-package app.vercel.kananpandit.toolverse
+coof,fupackage app.vercel.kananpandit.toolverse
 
 import android.app.Activity
 import android.app.DownloadManager
@@ -61,31 +61,214 @@ object UpdateChecker {
                         }
                     }
                 }
-                val notes = json.optString("body", "Bug fixes and improvements.").take(280)
+                val rawNotes = json.optString("body", "Bug fixes and performance improvements.")
+                val cleanNotes = formatReleaseNotes(rawNotes)
 
                 activity.runOnUiThread {
                     if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                    AlertDialog.Builder(activity)
-                        .setTitle("Update Available ($tag)")
-                        .setMessage("A newer version of KP ToolVerse is ready.\n\n$notes")
-                        .setPositiveButton("Update Now") { _, _ ->
-                            if (apkUrl.isNotBlank()) {
-                                downloadApk(activity, apkUrl, apkName)
-                            } else {
-                                activity.startActivity(
-                                    Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse("https://github.com/kananpandit02/kp_portfolio/releases/latest")
-                                    )
-                                )
-                            }
-                        }
-                        .setNegativeButton("Later", null)
-                        .show()
+                    showStyledUpdateDialog(activity, tag, cleanNotes, apkUrl, apkName)
                 }
             } catch (_: Exception) {
                 // Silent fail — never annoy user offline
             }
+        }
+    }
+
+    private fun formatReleaseNotes(raw: String): String {
+        val bullets = raw.lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("---") }
+            .map { line ->
+                line.removePrefix("- ")
+                    .removePrefix("* ")
+                    .replace("**", "")
+                    .replace("`", "")
+                    .replace("—", "-")
+                    .trim()
+            }
+            .filter { it.isNotEmpty() }
+            .take(5)
+        return if (bullets.isEmpty()) {
+            "• Faster performance & smoother reading experience\n• Bug fixes & security improvements"
+        } else {
+            bullets.joinToString("\n") { "• $it" }
+        }
+    }
+
+    private fun showStyledUpdateDialog(
+        activity: Activity,
+        tag: String,
+        notes: String,
+        apkUrl: String,
+        apkName: String
+    ) {
+        val d = activity.resources.displayMetrics.density
+        val card = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            clipToOutline = true
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor("#0F172A"))
+                cornerRadius = 24 * d
+                setStroke((1.5f * d).toInt(), android.graphics.Color.parseColor("#6366F1"))
+            }
+
+            // Colorful gradient hero header
+            val header = android.widget.LinearLayout(activity).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding((20 * d).toInt(), (18 * d).toInt(), (20 * d).toInt(), (18 * d).toInt())
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(
+                        android.graphics.Color.parseColor("#4C1D95"),
+                        android.graphics.Color.parseColor("#1D4ED8"),
+                        android.graphics.Color.parseColor("#0E7490")
+                    )
+                ).apply {
+                    cornerRadii = floatArrayOf(24 * d, 24 * d, 24 * d, 24 * d, 0f, 0f, 0f, 0f)
+                }
+
+                val rocket = android.widget.TextView(activity).apply {
+                    text = "🚀"
+                    textSize = 22f
+                    gravity = android.view.Gravity.CENTER
+                    layoutParams = android.widget.LinearLayout.LayoutParams((46 * d).toInt(), (46 * d).toInt()).apply {
+                        marginEnd = (12 * d).toInt()
+                    }
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(android.graphics.Color.parseColor("#33FFFFFF"))
+                        shape = android.graphics.drawable.GradientDrawable.OVAL
+                        setStroke((1f * d).toInt(), android.graphics.Color.parseColor("#66FFFFFF"))
+                    }
+                }
+                val titles = android.widget.LinearLayout(activity).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    layoutParams = android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    addView(android.widget.TextView(activity).apply {
+                        text = "NEW · $tag"
+                        textSize = 10.5f
+                        letterSpacing = 0.08f
+                        typeface = android.graphics.Typeface.DEFAULT_BOLD
+                        setTextColor(android.graphics.Color.parseColor("#0F172A"))
+                        setPadding((9 * d).toInt(), (3 * d).toInt(), (9 * d).toInt(), (3 * d).toInt())
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(android.graphics.Color.parseColor("#FACC15"))
+                            cornerRadius = 999 * d
+                        }
+                        layoutParams = android.widget.LinearLayout.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = (5 * d).toInt() }
+                    })
+                    addView(android.widget.TextView(activity).apply {
+                        text = "Update Ready!"
+                        textSize = 20f
+                        typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+                        setTextColor(android.graphics.Color.WHITE)
+                    })
+                }
+                addView(rocket)
+                addView(titles)
+            }
+            addView(header)
+
+            var laterRef: android.widget.TextView? = null
+            var updateRef: android.widget.TextView? = null
+
+            // Clean body + crisp bullets + colorful CTA
+            val body = android.widget.LinearLayout(activity).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding((20 * d).toInt(), (16 * d).toInt(), (20 * d).toInt(), (18 * d).toInt())
+
+                addView(android.widget.TextView(activity).apply {
+                    text = "WHAT'S NEW"
+                    textSize = 10.5f
+                    letterSpacing = 0.1f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    setTextColor(android.graphics.Color.parseColor("#38BDF8"))
+                    setPadding(0, 0, 0, (8 * d).toInt())
+                })
+
+                val notesBox = android.widget.TextView(activity).apply {
+                    text = notes
+                    textSize = 13.5f
+                    setLineSpacing(0f, 1.38f)
+                    setTextColor(android.graphics.Color.parseColor("#E2E8F0"))
+                    setPadding((14 * d).toInt(), (12 * d).toInt(), (14 * d).toInt(), (12 * d).toInt())
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(android.graphics.Color.parseColor("#1E293B"))
+                        cornerRadius = 14 * d
+                        setStroke((1f * d).toInt(), android.graphics.Color.parseColor("#334155"))
+                    }
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = (18 * d).toInt() }
+                }
+                addView(notesBox)
+
+                val btnRow = android.widget.LinearLayout(activity).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
+                }
+                val laterBtn = android.widget.TextView(activity).apply {
+                    text = "Later"
+                    textSize = 13.5f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    setTextColor(android.graphics.Color.parseColor("#CBD5E1"))
+                    setPadding((18 * d).toInt(), (11 * d).toInt(), (18 * d).toInt(), (11 * d).toInt())
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(android.graphics.Color.parseColor("#1E293B"))
+                        cornerRadius = 999 * d
+                        setStroke((1f * d).toInt(), android.graphics.Color.parseColor("#475569"))
+                    }
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginEnd = (10 * d).toInt() }
+                }
+                val updateBtn = android.widget.TextView(activity).apply {
+                    text = "Update Now →"
+                    textSize = 13.5f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    setTextColor(android.graphics.Color.parseColor("#0F172A"))
+                    setPadding((22 * d).toInt(), (11 * d).toInt(), (22 * d).toInt(), (11 * d).toInt())
+                    background = android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                        intArrayOf(
+                            android.graphics.Color.parseColor("#34D399"),
+                            android.graphics.Color.parseColor("#38BDF8")
+                        )
+                    ).apply { cornerRadius = 999 * d }
+                }
+                btnRow.addView(laterBtn)
+                btnRow.addView(updateBtn)
+                addView(btnRow)
+                laterRef = laterBtn
+                updateRef = updateBtn
+            }
+            addView(body)
+
+            val dialog = AlertDialog.Builder(activity)
+                .setView(this)
+                .setCancelable(true)
+                .create()
+            dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            laterRef?.setOnClickListener { dialog.dismiss() }
+            updateRef?.setOnClickListener {
+                dialog.dismiss()
+                if (apkUrl.isNotBlank()) {
+                    downloadApk(activity, apkUrl, apkName)
+                } else {
+                    activity.startActivity(
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("https://github.com/kananpandit02/kp_portfolio/releases/latest")
+                        )
+                    )
+                }
+            }
+            dialog.show()
         }
     }
 
