@@ -1,18 +1,29 @@
 package app.vercel.kananpandit.toolverse
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
+import android.print.PageRange
+import android.print.PrintAttributes
+import android.print.PrintDocumentAdapter
+import android.print.PrintDocumentInfo
+import android.print.PrintManager
 import android.provider.OpenableColumns
 import android.text.TextUtils
 import android.util.TypedValue
+import android.view.GestureDetector
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.ViewGroup
@@ -48,7 +59,10 @@ class PdfViewerActivity : AppCompatActivity() {
 
     private val renderPool = Executors.newSingleThreadExecutor()
     private var zoomScale = 1.0f
+    private var nightMode = false
     private lateinit var scaleDetector: ScaleGestureDetector
+    private lateinit var gestureDetector: GestureDetector
+    private lateinit var nightBtn: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -100,6 +114,12 @@ class PdfViewerActivity : AppCompatActivity() {
             ellipsize = TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
+        nightBtn = makeIconBtn("☾") {
+            nightMode = !nightMode
+            nightBtn.text = if (nightMode) "☀" else "☾"
+            recycler.adapter?.notifyDataSetChanged()
+        }
+        val printBtn = makeIconBtn("⎙") { printPdf(docName) }
         val editBtn = makeIconBtn("✎") {
             startActivity(Intent(this, MainActivity::class.java).apply {
                 putExtra(MainActivity.EXTRA_START_URL, "https://kananpandit.vercel.app/tools/pdf-merge.html")
@@ -113,6 +133,8 @@ class PdfViewerActivity : AppCompatActivity() {
         topBar.addView(backBtn)
         topBar.addView(badge)
         topBar.addView(titleText)
+        topBar.addView(nightBtn)
+        topBar.addView(printBtn)
         topBar.addView(editBtn)
         topBar.addView(shareBtn)
         topBar.addView(closeBtn)
@@ -161,7 +183,7 @@ class PdfViewerActivity : AppCompatActivity() {
 
         setContentView(root)
 
-        // Pinch-to-zoom smoothly scales the PDF stage like Google Drive
+        // Pinch-to-zoom + Double-tap zoom smoothly like Google Drive
         scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector: ScaleGestureDetector): Boolean {
                 zoomScale = (zoomScale * detector.scaleFactor).coerceIn(1.0f, 3.0f)
@@ -170,8 +192,17 @@ class PdfViewerActivity : AppCompatActivity() {
                 return true
             }
         })
+        gestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                val target = if (zoomScale > 1.25f) 1.0f else 2.0f
+                zoomScale = target
+                recycler.animate().scaleX(target).scaleY(target).setDuration(180L).start()
+                return true
+            }
+        })
         recycler.setOnTouchListener { _, ev ->
             scaleDetector.onTouchEvent(ev)
+            gestureDetector.onTouchEvent(ev)
             false
         }
 
@@ -250,6 +281,52 @@ class PdfViewerActivity : AppCompatActivity() {
         ).apply { topMargin = dp(56) })
     }
 
+    private fun printPdf(docName: String) {
+        val file = tempPdfFile ?: return
+        try {
+            val pm = getSystemService(Context.PRINT_SERVICE) as PrintManager
+            val adapter = object : PrintDocumentAdapter() {
+                override fun onLayout(
+                    oldAttributes: PrintAttributes?,
+                    newAttributes: PrintAttributes,
+                    cancellationSignal: CancellationSignal?,
+                    callback: LayoutResultCallback,
+                    extras: Bundle?
+                ) {
+                    if (cancellationSignal?.isCanceled == true) {
+                        callback.onLayoutCancelled()
+                        return
+                    }
+                    val info = PrintDocumentInfo.Builder(docName)
+                        .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                        .build()
+                    callback.onLayoutFinished(info, true)
+                }
+
+                override fun onWrite(
+                    pages: Array<out PageRange>?,
+                    destination: ParcelFileDescriptor,
+                    cancellationSignal: CancellationSignal?,
+                    callback: WriteResultCallback
+                ) {
+                    try {
+                        file.inputStream().use { input ->
+                            FileOutputStream(destination.fileDescriptor).use { output ->
+                                input.copyTo(output)
+                            }
+                        }
+                        callback.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
+                    } catch (e: Exception) {
+                        callback.onWriteFailed(e.message)
+                    }
+                }
+            }
+            pm.print(docName, adapter, null)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Print unavailable on this device", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun sharePdf(docName: String) {
         try {
             val file = tempPdfFile ?: return
@@ -325,6 +402,18 @@ class PdfViewerActivity : AppCompatActivity() {
             holder.img.tag = position
             holder.img.setImageBitmap(null)
             holder.img.minimumHeight = dp(320)
+            holder.img.colorFilter = if (nightMode) {
+                ColorMatrixColorFilter(
+                    ColorMatrix(
+                        floatArrayOf(
+                            -1f, 0f, 0f, 0f, 255f,
+                            0f, -1f, 0f, 0f, 255f,
+                            0f, 0f, -1f, 0f, 255f,
+                            0f, 0f, 0f, 1f, 0f
+                        )
+                    )
+                )
+            } else null
 
             renderPool.execute {
                 try {

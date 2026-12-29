@@ -38,10 +38,10 @@ jobs:
         run: gradle assembleRelease --no-daemon
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk KP-ToolVerse-v2.0.0.apk
+        run: cp app/build/outputs/apk/release/app-release.apk KP-ToolVerse-v2.1.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KP-ToolVerse-v2.0.0
-          path: KP-ToolVerse-v2.0.0.apk
+          name: KP-ToolVerse-v2.1.0
+          path: KP-ToolVerse-v2.1.0.apk

@@ -91,18 +91,11 @@ object UpdateChecker {
 
     private fun downloadApk(ctx: Context, url: String, fileName: String) {
         try {
-            val req = DownloadManager.Request(Uri.parse(url)).apply {
-                setTitle(fileName)
-                setDescription("Downloading KP ToolVerse update")
-                setMimeType("application/vnd.android.package-archive")
-                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-            }
-            val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            dm.enqueue(req)
-            Toast.makeText(ctx, "Downloading $fileName… Tap notification to install!", Toast.LENGTH_LONG).show()
-        } catch (_: Exception) {
+            // Opens official APK download in the system browser — no REQUEST_INSTALL_PACKAGES permission required
             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            Toast.makeText(ctx, "Downloading $fileName…", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(ctx, "Could not open update link", Toast.LENGTH_SHORT).show()
         }
     }
 

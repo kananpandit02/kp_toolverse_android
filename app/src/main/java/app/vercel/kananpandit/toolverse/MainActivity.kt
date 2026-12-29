@@ -29,10 +29,12 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import android.graphics.Typeface
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -51,7 +53,9 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private lateinit var progressBar: ProgressBar
+    private lateinit var splashView: LinearLayout
     private lateinit var offlineView: LinearLayout
+    private var splashDismissed = false
 
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingWebPermission: PermissionRequest? = null
@@ -129,12 +133,18 @@ class MainActivity : AppCompatActivity() {
         offlineView = buildOfflineView()
         offlineView.visibility = View.GONE
 
+        splashView = buildSplashView()
+
         root.addView(webView, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         ))
         root.addView(progressBar)
         root.addView(offlineView, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        root.addView(splashView, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         ))
@@ -189,6 +199,7 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 progressBar.visibility = View.GONE
                 offlineView.visibility = View.GONE
+                hideSplash()
                 // Inject helper so client-side blob: downloads work seamlessly in Android WebView
                 view?.evaluateJavascript(
                     """
@@ -222,6 +233,7 @@ class MainActivity : AppCompatActivity() {
                 error: WebResourceError?
             ) {
                 if (request?.isForMainFrame == true) {
+                    hideSplash()
                     offlineView.visibility = View.VISIBLE
                     progressBar.visibility = View.GONE
                 }
@@ -340,6 +352,53 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+    }
+
+    private fun buildSplashView(): LinearLayout {
+        val density = resources.displayMetrics.density
+        val iconPx = (96 * density).toInt()
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#080F21"))
+            setPadding((32 * density).toInt(), (32 * density).toInt(), (32 * density).toInt(), (32 * density).toInt())
+
+            addView(ImageView(this@MainActivity).apply {
+                setImageResource(R.mipmap.ic_launcher)
+                layoutParams = LinearLayout.LayoutParams(iconPx, iconPx).apply {
+                    bottomMargin = (18 * density).toInt()
+                }
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "KP ToolVerse"
+                textSize = 24f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Free · Safe · Fast · Reliable"
+                textSize = 13f
+                setTextColor(Color.parseColor("#94A3B8"))
+                gravity = Gravity.CENTER
+                setPadding(0, (6 * density).toInt(), 0, (26 * density).toInt())
+            })
+            addView(ProgressBar(this@MainActivity).apply {
+                isIndeterminate = true
+                indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#FACC15"))
+                layoutParams = LinearLayout.LayoutParams((36 * density).toInt(), (36 * density).toInt())
+            })
+        }
+    }
+
+    private fun hideSplash() {
+        if (splashDismissed) return
+        splashDismissed = true
+        splashView.animate()
+            .alpha(0f)
+            .setDuration(260L)
+            .withEndAction { splashView.visibility = View.GONE }
+            .start()
     }
 
     private fun buildOfflineView(): LinearLayout {
