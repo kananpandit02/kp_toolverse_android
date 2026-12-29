@@ -118,6 +118,7 @@ class MainActivity : AppCompatActivity() {
             }
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             addJavascriptInterface(DownloadBridge(this@MainActivity), "KPAndroidDownload")
+            addJavascriptInterface(UpdaterBridge(this@MainActivity), "KPAndroidUpdater")
         }
 
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -499,6 +500,16 @@ class MainActivity : AppCompatActivity() {
             addView(title)
             addView(msg)
             addView(retry)
+        }
+    }
+
+    inner class UpdaterBridge(private val activity: AppCompatActivity) {
+        @JavascriptInterface
+        fun checkNow() {
+            runOnUiThread {
+                Toast.makeText(activity, "Checking for updates…", Toast.LENGTH_SHORT).show()
+                UpdateChecker.checkSilently(activity, force = true)
+            }
         }
     }
 

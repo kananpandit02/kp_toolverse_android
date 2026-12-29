@@ -45,7 +45,20 @@ object UpdateChecker {
                 val json = JSONObject(body)
                 val tag = json.optString("tag_name", "").trim()
                 val remoteVer = tag.removePrefix("v").removePrefix("V")
-                if (remoteVer.isBlank() || !isNewer(remoteVer, BuildConfig.VERSION_NAME)) return@thread
+                if (remoteVer.isBlank() || !isNewer(remoteVer, BuildConfig.VERSION_NAME)) {
+                    if (force) {
+                        activity.runOnUiThread {
+                            if (!activity.isFinishing && !activity.isDestroyed) {
+                                Toast.makeText(
+                                    activity,
+                                    "✓ You're on the latest version (v${BuildConfig.VERSION_NAME})",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
+                    return@thread
+                }
 
                 val assets = json.optJSONArray("assets")
                 var apkUrl = ""
