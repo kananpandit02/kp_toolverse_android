@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="kp_brand_dark">#080F21</color>
+    <color name="kp_reader_bg">#1B1F24</color>
+    <color name="kp_reader_bar">#20242A</color>
+    <color name="kp_accent">#FACC15</color>
+    <color name="kp_pdf_red">#EA4335</color>
+    <color name="kp_text_light">#F1F3F4</color>
+    <color name="kp_text_muted">#9AA0A6</color>
+</resources>

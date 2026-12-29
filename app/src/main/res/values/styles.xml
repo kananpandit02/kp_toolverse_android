@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.KPToolVerse" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/kp_brand_dark</item>
+        <item name="colorPrimaryVariant">@color/kp_brand_dark</item>
+        <item name="colorSecondary">@color/kp_accent</item>
+        <item name="android:windowBackground">@color/kp_brand_dark</item>
+        <item name="android:statusBarColor">@color/kp_brand_dark</item>
+        <item name="android:navigationBarColor">@color/kp_brand_dark</item>
+    </style>
+
+    <style name="Theme.KPToolVerse.Reader" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/kp_reader_bar</item>
+        <item name="colorSecondary">@color/kp_accent</item>
+        <item name="android:windowBackground">@color/kp_reader_bg</item>
+        <item name="android:statusBarColor">@color/kp_reader_bar</item>
+        <item name="android:navigationBarColor">@color/kp_reader_bg</item>
+    </style>
+</resources>
