@@ -1,4 +1,4 @@
-coof,fupackage app.vercel.kananpandit.toolverse
+package app.vercel.kananpandit.toolverse
 
 import android.app.Activity
 import android.app.DownloadManager
