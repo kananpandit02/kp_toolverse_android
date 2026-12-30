@@ -13,8 +13,8 @@ android {
         applicationId = "app.vercel.kananpandit.toolverse"
         minSdk = 24
         targetSdk = 34
-        versionCode = 6
-        versionName = "2.2.0"
+        versionCode = 7
+        versionName = "2.2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -83,6 +83,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.work:work-runtime:2.9.1")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")

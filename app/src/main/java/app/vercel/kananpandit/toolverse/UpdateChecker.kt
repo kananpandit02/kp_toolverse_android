@@ -365,22 +365,24 @@ object UpdateChecker {
         }
     }
 
-    private fun postNotification(
+    internal fun postNotification(
         ctx: Context,
         notifId: Int,
         title: String,
         body: String,
-        targetUrl: String
-    ) {
+        targetUrl: String,
+        expiryMs: Long = 0L
+    ): Boolean {
         try {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                 val ok = androidx.core.content.ContextCompat.checkSelfPermission(
                     ctx,
                     android.Manifest.permission.POST_NOTIFICATIONS
                 ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                if (!ok) return
+                if (!ok) return false
             }
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (!nm.areNotificationsEnabled()) return false
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                 val ch = android.app.NotificationChannel(
                     CHANNEL_ID,
@@ -390,6 +392,7 @@ object UpdateChecker {
                     description = "KP ToolVerse app updates, new tools & live exam notices"
                 }
                 nm.createNotificationChannel(ch)
+                if (nm.getNotificationChannel(CHANNEL_ID)?.importance == android.app.NotificationManager.IMPORTANCE_NONE) return false
             }
             val tapIntent = Intent(ctx, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -411,11 +414,13 @@ object UpdateChecker {
                 .setContentText(body)
                 .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(body))
                 .setAutoCancel(true)
+                .setTimeoutAfter(expiryMs)
                 .setContentIntent(pi)
                 .apply { if (largeLogo != null) setLargeIcon(largeLogo) }
                 .build()
             nm.notify(notifId, notif)
-        } catch (_: Exception) {}
+            return true
+        } catch (_: Exception) { return false }
     }
 
     private fun isNewer(remote: String, local: String): Boolean {

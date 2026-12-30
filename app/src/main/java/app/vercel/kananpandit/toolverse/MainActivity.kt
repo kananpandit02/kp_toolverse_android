@@ -181,6 +181,7 @@ class MainActivity : AppCompatActivity() {
         // Quietly check GitHub Releases + live notices for updates & Android notifications (12h throttled)
         UpdateChecker.checkSilently(this)
         UpdateChecker.checkAnnouncements(this)
+        GreetingWorker.schedule(applicationContext)
         requestNotificationPermissionOnce()
     }
 
