@@ -3,7 +3,7 @@ name: Build KP ToolVerse Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, feat/v2.2.0-pro ]
 
 jobs:
   build:
@@ -23,7 +23,7 @@ jobs:
           gradle-version: '8.7'
 
       - name: Decode release keystore (if configured in repo secrets)
-        if: env.KEYSTORE_BASE64 != ''
+        if: github.ref == 'refs/heads/main' && env.KEYSTORE_BASE64 != ''
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
@@ -32,16 +32,16 @@ jobs:
 
       - name: Build release APK
         env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.KEYSTORE_PASSWORD || '' }}
+          KEY_ALIAS: ${{ github.ref == 'refs/heads/main' && secrets.KEY_ALIAS || '' }}
+          KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.KEY_PASSWORD || '' }}
         run: gradle assembleRelease --no-daemon
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk KP-ToolVerse-v2.1.2.apk
+        run: cp app/build/outputs/apk/release/app-release.apk KP-ToolVerse-v2.2.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KP-ToolVerse-v2.1.2
-          path: KP-ToolVerse-v2.1.2.apk
+          name: KP-ToolVerse-v2.2.0
+          path: KP-ToolVerse-v2.2.0.apk
