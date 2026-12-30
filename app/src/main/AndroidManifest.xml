@@ -56,6 +56,26 @@
             </intent-filter>
         </activity>
 
+        <!-- Native Offline Pro Image / Gallery Viewer ("Open with KP ToolVerse") -->
+        <activity
+            android:name=".ImageViewerActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="true"
+            android:label="KP ToolVerse Image Viewer"
+            android:theme="@style/Theme.KPToolVerse.Reader">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" android:mimeType="image/jpeg" />
+                <data android:scheme="content" android:mimeType="image/png" />
+                <data android:scheme="content" android:mimeType="image/webp" />
+                <data android:scheme="file" android:mimeType="image/jpeg" />
+                <data android:scheme="file" android:mimeType="image/png" />
+                <data android:scheme="file" android:mimeType="image/webp" />
+            </intent-filter>
+        </activity>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
