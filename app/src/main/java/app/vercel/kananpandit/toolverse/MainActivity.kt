@@ -91,9 +91,28 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private val localPdfPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                try {
+                    contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: Exception) {}
+                startActivity(Intent(this, PdfViewerActivity::class.java).apply {
+                    setDataAndType(uri, "application/pdf")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                })
+            }
+        }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        window.statusBarColor = Color.parseColor("#080F21")
+        window.navigationBarColor = Color.parseColor("#080F21")
 
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#080F21"))
@@ -124,9 +143,11 @@ class MainActivity : AppCompatActivity() {
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             visibility = View.GONE
+            progressTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#2563EB"))
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.TRANSPARENT)
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
-                6,
+                (3 * resources.displayMetrics.density).toInt().coerceAtLeast(4),
                 Gravity.TOP
             )
         }
@@ -157,8 +178,22 @@ class MainActivity : AppCompatActivity() {
         val startUrl = intent?.getStringExtra(EXTRA_START_URL) ?: HOME_URL
         webView.loadUrl(startUrl)
 
-        // Quietly check GitHub Releases for native APK updates (12h throttled)
+        // Quietly check GitHub Releases + live notices for updates & Android notifications (12h throttled)
         UpdateChecker.checkSilently(this)
+        UpdateChecker.checkAnnouncements(this)
+        requestNotificationPermissionOnce()
+    }
+
+    private fun requestNotificationPermissionOnce() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val prefs = getSharedPreferences("kp_tv_updater", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("asked_notif_perm", false)) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            prefs.edit().putBoolean("asked_notif_perm", true).apply()
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -497,9 +532,22 @@ class MainActivity : AppCompatActivity() {
                     webView.reload()
                 }
             }
+            val openPdfBtn = Button(this@MainActivity).apply {
+                text = "Open Local PDF Offline"
+                setBackgroundColor(Color.parseColor("#1E293B"))
+                setTextColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = 20 }
+                setOnClickListener {
+                    localPdfPickerLauncher.launch(arrayOf("application/pdf"))
+                }
+            }
             addView(title)
             addView(msg)
             addView(retry)
+            addView(openPdfBtn)
         }
     }
 

@@ -30,54 +30,68 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.Executors
 
 /**
- * 100% Offline Native Google Drive-Style PDF Reader.
- * Features:
- * - Vertical continuous scroll via PdfRenderer (hardware accelerated)
- * - Smooth pinch-to-zoom, double-tap zoom (1x <-> 2x), and bounded drag/pan while zoomed
- * - Single-tap immersive hide/show chrome (top bar & page pill)
- * - Tap floating "1 / N" pill for quick Page Jump dialog
- * - 100% offline Find in Page text search (lazy PdfBox background extraction + cached matches)
- * - Direct Print (PrintManager), Night Reading Mode, Share, and Edit in PDF Studio
+ * 100% Offline Flagship Native Google Drive-Style PDF Reader (v2.2.0).
+ * - Clean White Google Drive UI + full Night Reading Mode (status bar synced!)
+ * - Simple Top Bar: Back, PDF badge + Title, Search, Share, and vertical ⋮ Menu
+ * - Password-Protected PDF support (Aadhaar, PAN, Bank Statements) via PdfBox decrypt
+ * - Auto-Resume Reading Position & Page Bookmarks (☆ / ★) via SharedPreferences
+ * - Keep Screen On toggle, Direct Print, Edit in PDF Studio
+ * - Offline Find in Page pill bar with match count (1 / N) & ↑/↓ jump
+ * - Smooth pinch/double-tap zoom, bounded pan, tap-to-hide fullscreen, clickable 1 / N jump
  */
 class PdfViewerActivity : AppCompatActivity() {
 
     private var fileDescriptor: ParcelFileDescriptor? = null
     private var pdfRenderer: PdfRenderer? = null
     private var tempPdfFile: File? = null
+    private var originalPdfFile: File? = null
     private var sourceUri: Uri? = null
+    private var docName = "Document.pdf"
     private var totalPages = 0
+    private var currentPage = 0
 
     private lateinit var root: FrameLayout
     private lateinit var topBar: LinearLayout
+    private lateinit var backBtn: TextView
+    private lateinit var findBtn: TextView
+    private lateinit var shareBtn: TextView
+    private lateinit var moreBtn: TextView
     private lateinit var searchBar: LinearLayout
+    private lateinit var searchPill: LinearLayout
+    private lateinit var searchBackBtn: TextView
     private lateinit var searchInput: EditText
     private lateinit var searchCount: TextView
+    private lateinit var searchPrevBtn: TextView
+    private lateinit var searchNextBtn: TextView
     private lateinit var recycler: RecyclerView
     private lateinit var layoutManager: LinearLayoutManager
     private lateinit var pagePill: TextView
     private lateinit var titleText: TextView
-    private lateinit var nightBtn: TextView
 
     private val renderPool = Executors.newSingleThreadExecutor()
     private val searchPool = Executors.newSingleThreadExecutor()
@@ -90,9 +104,10 @@ class PdfViewerActivity : AppCompatActivity() {
     private var isDragging = false
 
     private var nightMode = false
+    private var keepScreenOn = false
     private var chromeVisible = true
+    private var activePassword: String? = null
 
-    // Lazy cached page texts for instant offline Find in Page
     private var cachedPageTexts: List<String>? = null
     private var extractingText = false
     private var matchPages: List<Int> = emptyList()
@@ -100,6 +115,8 @@ class PdfViewerActivity : AppCompatActivity() {
 
     private lateinit var scaleDetector: ScaleGestureDetector
     private lateinit var gestureDetector: GestureDetector
+
+    private val readerPrefs by lazy { getSharedPreferences("kp_pdf_reader", Context.MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -111,22 +128,19 @@ class PdfViewerActivity : AppCompatActivity() {
             return
         }
         sourceUri = uri
-        val docName = queryFileName(uri)
+        docName = queryFileName(uri)
 
-        root = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#1B1F24"))
-        }
+        root = FrameLayout(this)
 
-        // Top Google Drive App Bar
+        // Clean Google Drive Top Bar (Back + PDF badge + Title + Search + Share + ⋮ Menu)
         topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#20242A"))
             setPadding(dp(6), dp(8), dp(6), dp(8))
             elevation = dp(4).toFloat()
         }
 
-        val backBtn = makeIconBtn("←") { finish() }
+        backBtn = makeIconBtn("←") { finish() }
         val badge = TextView(this).apply {
             text = "PDF"
             setTextColor(Color.WHITE)
@@ -144,37 +158,24 @@ class PdfViewerActivity : AppCompatActivity() {
         }
         titleText = TextView(this).apply {
             text = docName
-            setTextColor(Color.parseColor("#F1F3F4"))
-            textSize = 14.5f
+            textSize = 15f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val findBtn = makeIconBtn("⌕") { openSearchBar() }
-        nightBtn = makeIconBtn("☾") {
-            nightMode = !nightMode
-            nightBtn.text = if (nightMode) "☀" else "☾"
-            recycler.adapter?.notifyDataSetChanged()
-        }
-        val printBtn = makeIconBtn("⎙") { printPdf(docName) }
-        val shareBtn = makeIconBtn("↗") { sharePdf(docName) }
-        val editBtn = makeIconBtn("✎") {
-            startActivity(Intent(this, MainActivity::class.java).apply {
-                putExtra(MainActivity.EXTRA_START_URL, "https://kananpandit.vercel.app/tools/pdf-merge.html")
-            })
-        }
+        findBtn = makeIconBtn("⌕") { openSearchBar() }
+        shareBtn = makeIconBtn("↗") { sharePdf(docName) }
+        moreBtn = makeIconBtn("⋮") { showMoreMenu(it) }
 
         topBar.addView(backBtn)
         topBar.addView(badge)
         topBar.addView(titleText)
         topBar.addView(findBtn)
-        topBar.addView(nightBtn)
-        topBar.addView(printBtn)
-        topBar.addView(editBtn)
         topBar.addView(shareBtn)
+        topBar.addView(moreBtn)
 
-        // Sleek Find-in-Page Search Bar Overlay
+        // Premium Pill Search Bar Overlay
         searchBar = buildSearchBar()
         searchBar.visibility = View.GONE
 
@@ -182,23 +183,17 @@ class PdfViewerActivity : AppCompatActivity() {
         layoutManager = LinearLayoutManager(this)
         recycler = RecyclerView(this).apply {
             this.layoutManager = this@PdfViewerActivity.layoutManager
-            setBackgroundColor(Color.parseColor("#1B1F24"))
             clipToPadding = false
-            setPadding(dp(10), dp(68), dp(10), dp(48))
+            setPadding(dp(10), dp(68), dp(10), dp(52))
         }
 
-        // Floating clickable page pill (1 / N → opens quick Page Jump dialog!)
+        // Floating clickable page pill (1 / N → quick Page Jump dialog!)
         pagePill = TextView(this).apply {
             text = "1 / 1"
-            setTextColor(Color.parseColor("#F1F3F4"))
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(12), dp(6), dp(12), dp(6))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#D920242A"))
-                cornerRadius = dp(999).toFloat()
-                setStroke(1, Color.parseColor("#44FFFFFF"))
-            }
+            elevation = dp(4).toFloat()
             visibility = View.GONE
             setOnClickListener { showJumpDialog() }
         }
@@ -227,29 +222,158 @@ class PdfViewerActivity : AppCompatActivity() {
         })
 
         setContentView(root)
-
+        applyTheme()
         setupGestures()
-        openPdf(uri, docName)
+        copyAndOpenPdf(uri)
+    }
+
+    private fun applyTheme() {
+        val bgStage = if (nightMode) Color.parseColor("#14171C") else Color.parseColor("#EEF2F6")
+        val bgBar = if (nightMode) Color.parseColor("#1E2228") else Color.WHITE
+        val fgText = if (nightMode) Color.parseColor("#F1F5F9") else Color.parseColor("#111827")
+        val fgIcon = if (nightMode) Color.parseColor("#E2E8F0") else Color.parseColor("#1F2937")
+        val fgMuted = if (nightMode) Color.parseColor("#94A3B8") else Color.parseColor("#64748B")
+        val pillBg = if (nightMode) Color.parseColor("#EB1E2228") else Color.parseColor("#F2FFFFFF")
+        val pillStroke = if (nightMode) Color.parseColor("#33FFFFFF") else Color.parseColor("#1A0F172A")
+        val searchBg = if (nightMode) Color.parseColor("#0F172A") else Color.parseColor("#F1F5F9")
+
+        root.setBackgroundColor(bgStage)
+        recycler.setBackgroundColor(bgStage)
+        topBar.setBackgroundColor(bgBar)
+        searchBar.setBackgroundColor(bgBar)
+        titleText.setTextColor(fgText)
+
+        listOf(backBtn, findBtn, shareBtn, moreBtn, searchBackBtn, searchPrevBtn, searchNextBtn).forEach {
+            it.setTextColor(fgIcon)
+        }
+        searchInput.setTextColor(fgText)
+        searchInput.setHintTextColor(fgMuted)
+        searchCount.setTextColor(fgMuted)
+        searchPill.background = GradientDrawable().apply {
+            setColor(searchBg)
+            cornerRadius = dp(999).toFloat()
+        }
+        pagePill.setTextColor(fgText)
+        pagePill.background = GradientDrawable().apply {
+            setColor(pillBg)
+            cornerRadius = dp(999).toFloat()
+            setStroke(1, pillStroke)
+        }
+
+        // Sync system status bar & nav bar cleanly
+        window.statusBarColor = bgBar
+        window.navigationBarColor = bgStage
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !nightMode
+            isAppearanceLightNavigationBars = !nightMode
+        }
+
+        recycler.adapter?.notifyDataSetChanged()
+    }
+
+    private fun showMoreMenu(anchor: View) {
+        val popup = PopupMenu(this, anchor)
+        val isBookmarked = getBookmarks().contains(currentPage)
+        popup.menu.add(0, 1, 0, if (nightMode) "☀  Day Reading Mode" else "☾  Night Reading Mode")
+        popup.menu.add(0, 2, 1, if (isBookmarked) "★  Remove Bookmark (P.${currentPage + 1})" else "☆  Bookmark Page ${currentPage + 1}")
+        popup.menu.add(0, 3, 2, "🔖  View Bookmarks (${getBookmarks().size})")
+        popup.menu.add(0, 4, 3, if (keepScreenOn) "✓  Keep Screen On (ON)" else "💡  Keep Screen On")
+        popup.menu.add(0, 5, 4, "⎙  Print PDF")
+        popup.menu.add(0, 6, 5, "✎  Edit in PDF Studio")
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> {
+                    nightMode = !nightMode
+                    applyTheme()
+                }
+                2 -> toggleBookmark(currentPage)
+                3 -> showBookmarksDialog()
+                4 -> {
+                    keepScreenOn = !keepScreenOn
+                    if (keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    Toast.makeText(
+                        this,
+                        if (keepScreenOn) "Screen will stay on while reading" else "Normal screen timeout restored",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                5 -> printPdf(docName)
+                6 -> {
+                    startActivity(Intent(this, MainActivity::class.java).apply {
+                        putExtra(MainActivity.EXTRA_START_URL, "https://kananpandit.vercel.app/tools/pdf-merge.html")
+                    })
+                }
+            }
+            true
+        }
+        popup.show()
+    }
+
+    private fun docKey(): String {
+        val safe = docName.replace(Regex("[^a-zA-Z0-9._-]"), "_").take(64)
+        return "${safe}_$totalPages"
+    }
+
+    private fun getBookmarks(): Set<Int> {
+        val raw = readerPrefs.getString("bm_${docKey()}", "") ?: ""
+        if (raw.isBlank()) return emptySet()
+        return raw.split(",").mapNotNull { it.toIntOrNull() }.filter { it in 0 until totalPages }.toSet()
+    }
+
+    private fun toggleBookmark(pageIdx: Int) {
+        val set = getBookmarks().toMutableSet()
+        val added = if (set.contains(pageIdx)) { set.remove(pageIdx); false } else { set.add(pageIdx); true }
+        readerPrefs.edit().putString("bm_${docKey()}", set.sorted().joinToString(",")).apply()
+        Toast.makeText(
+            this,
+            if (added) "★ Bookmarked page ${pageIdx + 1}" else "Removed bookmark for page ${pageIdx + 1}",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    private fun showBookmarksDialog() {
+        val list = getBookmarks().sorted()
+        if (list.isEmpty()) {
+            Toast.makeText(this, "No bookmarks saved yet for this PDF", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = list.map { "★  Page ${it + 1}" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Bookmarks ($docName)")
+            .setItems(labels) { _, which ->
+                val target = list[which]
+                layoutManager.scrollToPositionWithOffset(target, dp(10))
+                pagePill.text = "${target + 1} / $totalPages"
+                currentPage = target
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun buildSearchBar(): LinearLayout {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#20242A"))
             setPadding(dp(6), dp(8), dp(6), dp(8))
             elevation = dp(6).toFloat()
         }
 
-        val closeSearch = makeIconBtn("←") { closeSearchBar() }
+        searchBackBtn = makeIconBtn("←") { closeSearchBar() }
+        searchPill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(2), dp(8), dp(2))
+            layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                marginEnd = dp(4)
+            }
+        }
         searchInput = EditText(this).apply {
-            hint = "Find in PDF…"
-            setHintTextColor(Color.parseColor("#9AA0A6"))
-            setTextColor(Color.WHITE)
+            hint = "Search in PDF…"
             textSize = 15f
             isSingleLine = true
             background = null
-            setPadding(dp(8), 0, dp(8), 0)
+            setPadding(0, 0, dp(6), 0)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -261,19 +385,20 @@ class PdfViewerActivity : AppCompatActivity() {
         }
         searchCount = TextView(this).apply {
             text = ""
-            setTextColor(Color.parseColor("#9AA0A6"))
-            textSize = 12f
+            textSize = 11.5f
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(6), 0, dp(6), 0)
+            setPadding(dp(4), 0, dp(4), 0)
         }
-        val prevMatch = makeIconBtn("↑") { stepMatch(-1) }
-        val nextMatch = makeIconBtn("↓") { stepMatch(1) }
+        searchPill.addView(searchInput)
+        searchPill.addView(searchCount)
 
-        bar.addView(closeSearch)
-        bar.addView(searchInput)
-        bar.addView(searchCount)
-        bar.addView(prevMatch)
-        bar.addView(nextMatch)
+        searchPrevBtn = makeIconBtn("↑") { stepMatch(-1) }
+        searchNextBtn = makeIconBtn("↓") { stepMatch(1) }
+
+        bar.addView(searchBackBtn)
+        bar.addView(searchPill)
+        bar.addView(searchPrevBtn)
+        bar.addView(searchNextBtn)
         return bar
     }
 
@@ -306,13 +431,14 @@ class PdfViewerActivity : AppCompatActivity() {
             val extracted = mutableListOf<String>()
             try {
                 PDFBoxResourceLoader.init(applicationContext)
-                PDDocument.load(file).use { doc ->
+                val pw = activePassword
+                val doc = if (!pw.isNullOrEmpty()) PDDocument.load(file, pw) else PDDocument.load(file)
+                doc.use {
                     val stripper = PDFTextStripper()
-                    val count = doc.numberOfPages
-                    for (p in 1..count) {
+                    for (p in 1..it.numberOfPages) {
                         stripper.startPage = p
                         stripper.endPage = p
-                        extracted.add(stripper.getText(doc).lowercase())
+                        extracted.add(stripper.getText(it).lowercase())
                     }
                 }
             } catch (_: Exception) {
@@ -353,6 +479,8 @@ class PdfViewerActivity : AppCompatActivity() {
             matchIndex = 0
             searchCount.text = "1 / ${hits.size}"
             layoutManager.scrollToPositionWithOffset(hits[0], dp(10))
+            currentPage = hits[0]
+            pagePill.text = "${hits[0] + 1} / $totalPages"
         }
     }
 
@@ -360,7 +488,10 @@ class PdfViewerActivity : AppCompatActivity() {
         if (matchPages.isEmpty()) return
         matchIndex = (matchIndex + delta + matchPages.size) % matchPages.size
         searchCount.text = "${matchIndex + 1} / ${matchPages.size}"
-        layoutManager.scrollToPositionWithOffset(matchPages[matchIndex], dp(10))
+        val p = matchPages[matchIndex]
+        layoutManager.scrollToPositionWithOffset(p, dp(10))
+        currentPage = p
+        pagePill.text = "${p + 1} / $totalPages"
     }
 
     private fun setupGestures() {
@@ -410,7 +541,6 @@ class PdfViewerActivity : AppCompatActivity() {
             scaleDetector.onTouchEvent(ev)
             gestureDetector.onTouchEvent(ev)
 
-            // Smooth drag/pan when zoomed in
             if (zoomScale > 1.02f && !scaleDetector.isInProgress) {
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
@@ -461,6 +591,7 @@ class PdfViewerActivity : AppCompatActivity() {
                 val p = input.text?.toString()?.toIntOrNull()
                 if (p != null && p in 1..totalPages) {
                     layoutManager.scrollToPositionWithOffset(p - 1, dp(10))
+                    currentPage = p - 1
                     pagePill.text = "$p / $totalPages"
                 } else {
                     Toast.makeText(this, "Enter 1 to $totalPages", Toast.LENGTH_SHORT).show()
@@ -470,16 +601,24 @@ class PdfViewerActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun openPdf(uri: Uri, docName: String) {
+    private fun copyAndOpenPdf(uri: Uri) {
         try {
-            val cacheDir = File(cacheDir, "shared_pdfs").apply { if (!exists()) mkdirs() }
-            val copy = File(cacheDir, "viewer_current.pdf")
+            val dir = File(cacheDir, "shared_pdfs").apply { if (!exists()) mkdirs() }
+            val copy = File(dir, "viewer_current.pdf")
             contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(copy).use { output -> input.copyTo(output) }
             } ?: throw IllegalStateException("Cannot read PDF stream")
-            tempPdfFile = copy
+            originalPdfFile = copy
+            openPdfFile(copy)
+        } catch (_: Exception) {
+            showError("Could not open \"$docName\".\nThe file may be damaged.")
+        }
+    }
 
-            val fd = ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY)
+    private fun openPdfFile(file: File) {
+        try {
+            tempPdfFile = file
+            val fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
             val renderer = PdfRenderer(fd)
             fileDescriptor = fd
             pdfRenderer = renderer
@@ -487,21 +626,94 @@ class PdfViewerActivity : AppCompatActivity() {
             totalPages = renderer.pageCount
             if (totalPages <= 0) throw IllegalStateException("PDF has no pages")
 
-            pagePill.text = "1 / $totalPages"
-            pagePill.visibility = View.VISIBLE
             recycler.adapter = PdfPageAdapter(renderer)
+            pagePill.visibility = View.VISIBLE
 
+            // Auto-resume last reading page!
+            val savedPage = if (totalPages > 1) {
+                readerPrefs.getInt("pos_${docKey()}", 0).coerceIn(0, totalPages - 1)
+            } else 0
+            currentPage = savedPage
+            pagePill.text = "${savedPage + 1} / $totalPages"
+
+            if (savedPage > 0) {
+                recycler.post {
+                    layoutManager.scrollToPositionWithOffset(savedPage, dp(10))
+                    Toast.makeText(this, "Resumed at page ${savedPage + 1}", Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            recycler.clearOnScrollListeners()
             recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                     val pos = layoutManager.findFirstCompletelyVisibleItemPosition()
                         .takeIf { it >= 0 } ?: layoutManager.findFirstVisibleItemPosition()
-                    if (pos >= 0) pagePill.text = "${pos + 1} / $totalPages"
+                    if (pos >= 0 && pos != currentPage) {
+                        currentPage = pos
+                        pagePill.text = "${pos + 1} / $totalPages"
+                        if (totalPages > 1) {
+                            readerPrefs.edit().putInt("pos_${docKey()}", pos).apply()
+                        }
+                    }
                 }
             })
         } catch (_: SecurityException) {
-            showError("This PDF is password-protected.\nOpen it in KP ToolVerse PDF Unlocker.")
+            promptForPassword()
         } catch (_: Exception) {
-            showError("Could not open \"$docName\".\nThe file may be damaged or protected.")
+            showError("Could not open \"$docName\".\nThe file may be damaged or unsupported.")
+        }
+    }
+
+    private fun promptForPassword(wrongBefore: Boolean = false) {
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            hint = "Enter PDF password"
+            setPadding(dp(20), dp(14), dp(20), dp(14))
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (wrongBefore) "Wrong Password — Try Again" else "Password-Protected PDF")
+            .setMessage("\"$docName\" is locked (e.g. Aadhaar, PAN or Bank Statement). Enter password to view offline:")
+            .setView(input)
+            .setCancelable(false)
+            .setPositiveButton("Unlock") { _, _ ->
+                val pw = input.text?.toString().orEmpty()
+                if (pw.isEmpty()) {
+                    promptForPassword(true)
+                    return@setPositiveButton
+                }
+                decryptAndOpen(pw)
+            }
+            .setNegativeButton("Cancel") { _, _ -> finish() }
+            .show()
+    }
+
+    private fun decryptAndOpen(password: String) {
+        val src = originalPdfFile ?: return
+        Toast.makeText(this, "Unlocking PDF…", Toast.LENGTH_SHORT).show()
+        searchPool.execute {
+            try {
+                PDFBoxResourceLoader.init(applicationContext)
+                val out = File(src.parentFile, "viewer_unlocked.pdf")
+                PDDocument.load(src, password).use { doc ->
+                    doc.isAllSecurityToBeRemoved = true
+                    doc.save(out)
+                }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    activePassword = null
+                    openPdfFile(out)
+                }
+            } catch (_: InvalidPasswordException) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) promptForPassword(true)
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        showError("Could not unlock \"$docName\".\nPlease check the password or try PDF Unlocker.")
+                    }
+                }
+            }
         }
     }
 
@@ -509,19 +721,19 @@ class PdfViewerActivity : AppCompatActivity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#1B1F24"))
+            setBackgroundColor(if (nightMode) Color.parseColor("#14171C") else Color.parseColor("#EEF2F6"))
             setPadding(dp(28), dp(28), dp(28), dp(28))
             addView(TextView(this@PdfViewerActivity).apply {
                 text = message
-                setTextColor(Color.parseColor("#E2E8F0"))
+                setTextColor(if (nightMode) Color.parseColor("#E2E8F0") else Color.parseColor("#1E293B"))
                 textSize = 15f
                 gravity = Gravity.CENTER
                 setPadding(0, 0, 0, dp(20))
             })
             addView(Button(this@PdfViewerActivity).apply {
                 text = "Open PDF Studio"
-                setBackgroundColor(Color.parseColor("#FACC15"))
-                setTextColor(Color.parseColor("#0F172A"))
+                setBackgroundColor(Color.parseColor("#2563EB"))
+                setTextColor(Color.WHITE)
                 setOnClickListener {
                     startActivity(Intent(this@PdfViewerActivity, MainActivity::class.java).apply {
                         putExtra(MainActivity.EXTRA_START_URL, "https://kananpandit.vercel.app/tools/pdf-merge.html#unlock")
@@ -611,11 +823,10 @@ class PdfViewerActivity : AppCompatActivity() {
     private fun makeIconBtn(symbol: String, onClick: () -> Unit): TextView {
         return TextView(this).apply {
             text = symbol
-            setTextColor(Color.parseColor("#F1F3F4"))
-            textSize = 17f
+            textSize = 18f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
             setOnClickListener { onClick() }
         }
     }
@@ -641,12 +852,12 @@ class PdfViewerActivity : AppCompatActivity() {
                 adjustViewBounds = true
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setBackgroundColor(Color.WHITE)
-                elevation = dp(4).toFloat()
+                elevation = dp(3).toFloat()
                 layoutParams = RecyclerView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    bottomMargin = dp(14)
+                    bottomMargin = dp(12)
                 }
             }
             return VH(img)
@@ -675,7 +886,7 @@ class PdfViewerActivity : AppCompatActivity() {
                 try {
                     val bmp = synchronized(renderer) {
                         val page = renderer.openPage(position)
-                        val targetW = resources.displayMetrics.widthPixels.coerceAtMost(1440)
+                        val targetW = resources.displayMetrics.widthPixels.coerceAtMost(1800)
                         val targetH = (targetW.toFloat() * page.height / page.width).toInt().coerceAtLeast(1)
                         val bitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
                         bitmap.eraseColor(Color.WHITE)

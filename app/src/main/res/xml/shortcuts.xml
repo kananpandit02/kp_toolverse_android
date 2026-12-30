@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="pdf_studio"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_pdf_short"
+        android:shortcutLongLabel="@string/shortcut_pdf_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.vercel.kananpandit.toolverse"
+            android:targetClass="app.vercel.kananpandit.toolverse.MainActivity">
+            <extra
+                android:name="extra_start_url"
+                android:value="https://kananpandit.vercel.app/tools/pdf-merge.html" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="image_studio"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_img_short"
+        android:shortcutLongLabel="@string/shortcut_img_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.vercel.kananpandit.toolverse"
+            android:targetClass="app.vercel.kananpandit.toolverse.MainActivity">
+            <extra
+                android:name="extra_start_url"
+                android:value="https://kananpandit.vercel.app/tools/image-resizer.html" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="upi_qr"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_qr_short"
+        android:shortcutLongLabel="@string/shortcut_qr_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.vercel.kananpandit.toolverse"
+            android:targetClass="app.vercel.kananpandit.toolverse.MainActivity">
+            <extra
+                android:name="extra_start_url"
+                android:value="https://kananpandit.vercel.app/tools/qr-generator.html" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="gst_bill"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_gst_short"
+        android:shortcutLongLabel="@string/shortcut_gst_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.vercel.kananpandit.toolverse"
+            android:targetClass="app.vercel.kananpandit.toolverse.MainActivity">
+            <extra
+                android:name="extra_start_url"
+                android:value="https://kananpandit.vercel.app/tools/gst-invoice.html" />
+        </intent>
+    </shortcut>
+</shortcuts>

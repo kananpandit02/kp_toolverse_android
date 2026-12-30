@@ -2,4 +2,12 @@
 <resources>
     <string name="app_name">KP ToolVerse</string>
     <string name="pdf_viewer_label">KP ToolVerse PDF Reader</string>
+    <string name="shortcut_pdf_short">PDF Studio</string>
+    <string name="shortcut_pdf_long">PDF Reader &amp; Studio</string>
+    <string name="shortcut_img_short">Photo KB</string>
+    <string name="shortcut_img_long">SSC/UPSC Photo &amp; Passport</string>
+    <string name="shortcut_qr_short">UPI QR</string>
+    <string name="shortcut_qr_long">UPI QR &amp; Scanner</string>
+    <string name="shortcut_gst_short">GST Bill</string>
+    <string name="shortcut_gst_long">GST Invoice Maker</string>
 </resources>

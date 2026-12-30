@@ -20,9 +20,15 @@ import kotlin.concurrent.thread
 object UpdateChecker {
     private const val PREFS = "kp_tv_updater"
     private const val KEY_LAST = "last_check_ms"
+    private const val KEY_LAST_TAG = "last_notified_tag"
+    private const val KEY_LAST_ANN = "last_notified_ann_id"
+    private const val KEY_LAST_ANN_MS = "last_ann_check_ms"
+    private const val CHANNEL_ID = "kp_tv_alerts"
     private const val INTERVAL_MS = 12L * 60L * 60L * 1000L
     private const val RELEASES_API =
         "https://api.github.com/repos/kananpandit02/kp_portfolio/releases/latest"
+    private const val ANNOUNCEMENTS_API =
+        "https://kananpandit.vercel.app/api/announcements"
 
     fun checkSilently(activity: Activity, force: Boolean = false) {
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -76,6 +82,17 @@ object UpdateChecker {
                 }
                 val rawNotes = json.optString("body", "Bug fixes and performance improvements.")
                 val cleanNotes = formatReleaseNotes(rawNotes)
+
+                if (prefs.getString(KEY_LAST_TAG, "") != tag) {
+                    prefs.edit().putString(KEY_LAST_TAG, tag).apply()
+                    postNotification(
+                        activity,
+                        notifId = 1001,
+                        title = "🚀 Update Ready: KP ToolVerse $tag",
+                        body = "Tap to update to the latest faster & safer version.",
+                        targetUrl = MainActivity.HOME_URL
+                    )
+                }
 
                 activity.runOnUiThread {
                     if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
@@ -293,6 +310,107 @@ object UpdateChecker {
         } catch (_: Exception) {
             Toast.makeText(ctx, "Could not open update link", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /**
+     * Checks live announcements managed in analytics.html (/api/announcements)
+     * and posts a single clean Android notification per new notice ID.
+     */
+    fun checkAnnouncements(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong(KEY_LAST_ANN_MS, 0L) < INTERVAL_MS) return
+        prefs.edit().putLong(KEY_LAST_ANN_MS, now).apply()
+
+        thread(start = true) {
+            try {
+                val conn = (URL(ANNOUNCEMENTS_API).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 6000
+                    readTimeout = 6000
+                }
+                if (conn.responseCode != 200) return@thread
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+
+                val json = JSONObject(body)
+                val items = json.optJSONArray("announcements") ?: json.optJSONArray("items") ?: return@thread
+                if (items.length() == 0) return@thread
+                val first = items.getJSONObject(0)
+                val id = first.optString("id", "").trim()
+                val title = first.optString("title", "").trim()
+                val msg = first.optString("message", first.optString("body", "")).trim()
+                val rawLink = first.optString("url", first.optString("link", "")).trim()
+                if (id.isEmpty() || title.isEmpty()) return@thread
+
+                val lastId = prefs.getString(KEY_LAST_ANN, "")
+                if (lastId == id) return@thread
+                prefs.edit().putString(KEY_LAST_ANN, id).apply()
+
+                val safeUrl = when {
+                    rawLink.startsWith("https://kananpandit.vercel.app") -> rawLink
+                    rawLink.startsWith("/") -> "https://kananpandit.vercel.app$rawLink"
+                    else -> MainActivity.HOME_URL
+                }
+                postNotification(
+                    context,
+                    notifId = 1002,
+                    title = "📢 $title",
+                    body = msg.ifBlank { "Tap to view in KP ToolVerse." },
+                    targetUrl = safeUrl
+                )
+            } catch (_: Exception) {
+                // Silent fail offline
+            }
+        }
+    }
+
+    private fun postNotification(
+        ctx: Context,
+        notifId: Int,
+        title: String,
+        body: String,
+        targetUrl: String
+    ) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                val ok = androidx.core.content.ContextCompat.checkSelfPermission(
+                    ctx,
+                    android.Manifest.permission.POST_NOTIFICATIONS
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                if (!ok) return
+            }
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                val ch = android.app.NotificationChannel(
+                    CHANNEL_ID,
+                    "Updates & Notices",
+                    android.app.NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "KP ToolVerse app updates, new tools & live exam notices"
+                }
+                nm.createNotificationChannel(ch)
+            }
+            val tapIntent = Intent(ctx, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(MainActivity.EXTRA_START_URL, targetUrl)
+            }
+            val pi = android.app.PendingIntent.getActivity(
+                ctx,
+                notifId,
+                tapIntent,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+            )
+            val notif = androidx.core.app.NotificationCompat.Builder(ctx, CHANNEL_ID)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(body))
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .build()
+            nm.notify(notifId, notif)
+        } catch (_: Exception) {}
     }
 
     private fun isNewer(remote: String, local: String): Boolean {
