@@ -52,6 +52,9 @@ class ImageViewerActivity : AppCompatActivity() {
     private var chromeVisible = true
     private var zoomScale = 1f
     private var rotationDeg = 0f
+    private var flippedH = false
+    private var origWidth = 0
+    private var origHeight = 0
     private var panX = 0f
     private var panY = 0f
     private var lastTouchX = 0f
@@ -76,7 +79,14 @@ class ImageViewerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val uri = intent?.data
+        val uri: Uri? = intent?.data ?: run {
+            @Suppress("DEPRECATION")
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                intent?.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                intent?.getParcelableExtra(Intent.EXTRA_STREAM)
+            }
+        }
         if (uri == null) {
             Toast.makeText(this, "No image selected", Toast.LENGTH_SHORT).show()
             finish()
@@ -266,7 +276,11 @@ class ImageViewerActivity : AppCompatActivity() {
         val popup = PopupMenu(this, anchor)
         popup.menu.add(0, 1, 0, if (darkMode) "☀  Light Mode" else "☾  Dark Mode")
         popup.menu.add(0, 2, 1, "↻  Rotate 90°")
-        popup.menu.add(0, 3, 2, "⎙  Print Image")
+        popup.menu.add(0, 3, 2, "⇄  Flip Horizontal")
+        popup.menu.add(0, 4, 3, "↺  Reset View")
+        popup.menu.add(0, 5, 4, "↓  Save Copy to Downloads")
+        popup.menu.add(0, 6, 5, "⎙  Print Image")
+        popup.menu.add(0, 7, 6, "ℹ  Image Details")
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> {
@@ -277,7 +291,17 @@ class ImageViewerActivity : AppCompatActivity() {
                     rotationDeg = (rotationDeg + 90f) % 360f
                     imageView.animate().rotation(rotationDeg).setDuration(200L).start()
                 }
-                3 -> printImage()
+                3 -> {
+                    flippedH = !flippedH
+                    imageView.animate().scaleX(if (flippedH) -zoomScale else zoomScale).setDuration(180L).start()
+                }
+                4 -> {
+                    zoomScale = 1f; rotationDeg = 0f; flippedH = false; panX = 0f; panY = 0f
+                    imageView.animate().scaleX(1f).scaleY(1f).rotation(0f).translationX(0f).translationY(0f).setDuration(200L).start()
+                }
+                5 -> saveCopyToDownloads()
+                6 -> printImage()
+                7 -> showImageDetails()
             }
             true
         }
@@ -335,7 +359,7 @@ class ImageViewerActivity : AppCompatActivity() {
         val maxY = (imageView.height * (zoomScale - 1f)) / 2f
         panX = if (zoomScale <= 1.01f) 0f else panX.coerceIn(-maxX, maxX)
         panY = if (zoomScale <= 1.01f) 0f else panY.coerceIn(-maxY, maxY)
-        imageView.scaleX = zoomScale
+        imageView.scaleX = if (flippedH) -zoomScale else zoomScale
         imageView.scaleY = zoomScale
         imageView.translationX = panX
         imageView.translationY = panY
@@ -355,6 +379,8 @@ class ImageViewerActivity : AppCompatActivity() {
             BitmapFactory.decodeFile(copy.absolutePath, bounds)
             val origW = bounds.outWidth
             val origH = bounds.outHeight
+            origWidth = origW
+            origHeight = origH
 
             var sample = 1
             while (origW / sample > 2048 || origH / sample > 2048) sample *= 2
@@ -370,6 +396,42 @@ class ImageViewerActivity : AppCompatActivity() {
             Toast.makeText(this, "Could not open image", Toast.LENGTH_SHORT).show()
             finish()
         }
+    }
+
+    private fun saveCopyToDownloads() {
+        val src = tempImageFile ?: return
+        try {
+            val outDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+            if (!outDir.exists()) outDir.mkdirs()
+            val safeName = docName.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "kp_image.jpg" }
+            val dest = File(outDir, safeName)
+            src.copyTo(dest, overwrite = true)
+            Toast.makeText(this, "✓ Saved to Downloads/$safeName", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Could not save copy — use Share instead", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showImageDetails() {
+        val file = tempImageFile ?: return
+        val bytes = file.length()
+        val sizeStr = if (bytes >= 1024L * 1024L) {
+            String.format("%.2f MB", bytes / (1024.0 * 1024.0))
+        } else {
+            "${(bytes / 1024L).coerceAtLeast(1L)} KB"
+        }
+        val ext = file.extension.uppercase().ifBlank { "IMG" }
+        val info = buildString {
+            appendLine("File: $docName")
+            appendLine("Dimensions: ${origWidth} × ${origHeight} px")
+            appendLine("Size: $sizeStr (${bytes.toString()} bytes)")
+            appendLine("Format: $ext")
+        }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Image Details")
+            .setMessage(info.trim())
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     private fun shareImage() {

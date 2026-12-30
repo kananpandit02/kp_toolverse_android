@@ -46,6 +46,21 @@
         </intent>
     </shortcut>
     <shortcut
+        android:shortcutId="smart_scan"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_scan_short"
+        android:shortcutLongLabel="@string/shortcut_scan_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.vercel.kananpandit.toolverse"
+            android:targetClass="app.vercel.kananpandit.toolverse.MainActivity">
+            <extra
+                android:name="extra_start_url"
+                android:value="https://kananpandit.vercel.app/tools/image-resizer.html#scan" />
+        </intent>
+    </shortcut>
+    <shortcut
         android:shortcutId="gst_bill"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"

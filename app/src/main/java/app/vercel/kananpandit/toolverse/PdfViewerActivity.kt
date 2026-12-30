@@ -122,7 +122,14 @@ class PdfViewerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val uri = intent?.data
+        val uri: Uri? = intent?.data ?: run {
+            @Suppress("DEPRECATION")
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                intent?.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                intent?.getParcelableExtra(Intent.EXTRA_STREAM)
+            }
+        }
         if (uri == null) {
             Toast.makeText(this, "No PDF selected", Toast.LENGTH_SHORT).show()
             finish()

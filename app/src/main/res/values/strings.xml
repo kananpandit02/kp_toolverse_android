@@ -10,4 +10,6 @@
     <string name="shortcut_qr_long">UPI QR &amp; Scanner</string>
     <string name="shortcut_gst_short">GST Bill</string>
     <string name="shortcut_gst_long">GST Invoice Maker</string>
+    <string name="shortcut_scan_short">Smart Scan</string>
+    <string name="shortcut_scan_long">KP Smart Scan (Camera)</string>
 </resources>
