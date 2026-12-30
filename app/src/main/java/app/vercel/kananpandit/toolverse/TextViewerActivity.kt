@@ -126,7 +126,7 @@ class TextViewerActivity : AppCompatActivity() {
         }
         findBtn = makeIconBtn("⌕") { openSearch() }
         shareBtn = makeIconBtn("↗") { shareText() }
-        moreBtn = makeIconBtn("⋮") { showMoreMenu(it) }
+        moreBtn = makeIconBtn("⋮") { showMoreMenu(moreBtn) }
         topBar.addView(backBtn)
         topBar.addView(badge)
         topBar.addView(titleText)

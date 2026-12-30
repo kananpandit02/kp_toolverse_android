@@ -140,7 +140,7 @@ class ImageViewerActivity : AppCompatActivity() {
             imageView.animate().rotation(rotationDeg).setDuration(200L).start()
         }
         shareBtn = makeIconBtn("↗") { shareImage() }
-        moreBtn = makeIconBtn("⋮") { showMoreMenu(it) }
+        moreBtn = makeIconBtn("⋮") { showMoreMenu(moreBtn) }
 
         topBar.addView(backBtn)
         topBar.addView(badge)

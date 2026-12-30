@@ -174,7 +174,7 @@ class PdfViewerActivity : AppCompatActivity() {
         }
         findBtn = makeIconBtn("⌕") { openSearchBar() }
         shareBtn = makeIconBtn("↗") { sharePdf(docName) }
-        moreBtn = makeIconBtn("⋮") { showMoreMenu(it) }
+        moreBtn = makeIconBtn("⋮") { showMoreMenu(moreBtn) }
 
         topBar.addView(backBtn)
         topBar.addView(badge)
