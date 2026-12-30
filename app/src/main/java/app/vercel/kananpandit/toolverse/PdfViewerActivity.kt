@@ -92,6 +92,7 @@ class PdfViewerActivity : AppCompatActivity() {
     private lateinit var layoutManager: LinearLayoutManager
     private lateinit var pagePill: TextView
     private lateinit var titleText: TextView
+    private lateinit var topDivider: View
 
     private val renderPool = Executors.newSingleThreadExecutor()
     private val searchPool = Executors.newSingleThreadExecutor()
@@ -207,6 +208,14 @@ class PdfViewerActivity : AppCompatActivity() {
             dp(56),
             Gravity.TOP
         ))
+        topDivider = View(this).apply {
+            elevation = dp(5).toFloat()
+        }
+        root.addView(topDivider, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            1.coerceAtLeast(dp(1)),
+            Gravity.TOP
+        ).apply { topMargin = dp(56) })
         root.addView(searchBar, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             dp(56),
@@ -241,6 +250,7 @@ class PdfViewerActivity : AppCompatActivity() {
         recycler.setBackgroundColor(bgStage)
         topBar.setBackgroundColor(bgBar)
         searchBar.setBackgroundColor(bgBar)
+        topDivider.setBackgroundColor(if (nightMode) Color.parseColor("#2A313C") else Color.parseColor("#E2E8F0"))
         titleText.setTextColor(fgText)
 
         listOf(backBtn, findBtn, shareBtn, moreBtn, searchBackBtn, searchPrevBtn, searchNextBtn).forEach {
@@ -527,6 +537,9 @@ class PdfViewerActivity : AppCompatActivity() {
                 val targetAlpha = if (chromeVisible) 1f else 0f
                 topBar.animate().alpha(targetAlpha).setDuration(160L)
                     .withEndAction { topBar.visibility = if (chromeVisible) View.VISIBLE else View.GONE }
+                    .start()
+                topDivider.animate().alpha(targetAlpha).setDuration(160L)
+                    .withEndAction { topDivider.visibility = if (chromeVisible) View.VISIBLE else View.GONE }
                     .start()
                 if (totalPages > 0) {
                     pagePill.animate().alpha(targetAlpha).setDuration(160L)
@@ -821,14 +834,25 @@ class PdfViewerActivity : AppCompatActivity() {
     }
 
     private fun makeIconBtn(symbol: String, onClick: () -> Unit): TextView {
+        val outValue = TypedValue()
+        theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, outValue, true)
         return TextView(this).apply {
             text = symbol
             textSize = 18f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
+            isClickable = true
+            isFocusable = true
+            if (outValue.resourceId != 0) setBackgroundResource(outValue.resourceId)
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
             setOnClickListener { onClick() }
         }
+    }
+
+    override fun finish() {
+        super.finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
     }
 
     private fun dp(v: Int): Int =
@@ -852,7 +876,8 @@ class PdfViewerActivity : AppCompatActivity() {
                 adjustViewBounds = true
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setBackgroundColor(Color.WHITE)
-                elevation = dp(3).toFloat()
+                elevation = dp(4).toFloat()
+                setPadding(1, 1, 1, 1)
                 layoutParams = RecyclerView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
