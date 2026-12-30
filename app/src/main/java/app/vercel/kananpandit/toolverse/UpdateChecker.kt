@@ -401,13 +401,18 @@ object UpdateChecker {
                 tapIntent,
                 android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
             )
+            val largeLogo = try {
+                android.graphics.BitmapFactory.decodeResource(ctx.resources, R.mipmap.ic_launcher)
+            } catch (_: Exception) { null }
             val notif = androidx.core.app.NotificationCompat.Builder(ctx, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
+                .setColor(android.graphics.Color.parseColor("#2563EB"))
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(body))
                 .setAutoCancel(true)
                 .setContentIntent(pi)
+                .apply { if (largeLogo != null) setLargeIcon(largeLogo) }
                 .build()
             nm.notify(notifId, notif)
         } catch (_: Exception) {}
