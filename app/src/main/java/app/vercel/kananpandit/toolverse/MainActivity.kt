@@ -82,12 +82,23 @@ class MainActivity : AppCompatActivity() {
             cb.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
         }
 
-    private val cameraPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    private val mediaPermissionsLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
             val req = pendingWebPermission
             pendingWebPermission = null
             if (req != null) {
-                if (granted) req.grant(req.resources) else req.deny()
+                val granted = mutableListOf<String>()
+                if (req.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) &&
+                    results[Manifest.permission.CAMERA] == true
+                ) {
+                    granted.add(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                }
+                if (req.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE) &&
+                    results[Manifest.permission.RECORD_AUDIO] == true
+                ) {
+                    granted.add(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                }
+                if (granted.isNotEmpty()) req.grant(granted.toTypedArray()) else req.deny()
             }
         }
 
@@ -215,7 +226,15 @@ class MainActivity : AppCompatActivity() {
                 val scheme = uri.scheme?.lowercase() ?: ""
                 val host = uri.host?.lowercase() ?: ""
 
-                // Handle UPI, tel, mailto, WhatsApp, intent links natively
+                // Let the user choose a payment app even when a default is set.
+                if (scheme == "upi") {
+                    if (host == "pay" && request.isForMainFrame && request.hasGesture()) {
+                        openExternal(Intent.createChooser(Intent(Intent.ACTION_VIEW, uri), null))
+                    }
+                    return true
+                }
+
+                // Handle tel, mailto, WhatsApp and other external links natively
                 if (scheme != "http" && scheme != "https") {
                     openExternal(Intent(Intent.ACTION_VIEW, uri))
                     return true
@@ -224,6 +243,8 @@ class MainActivity : AppCompatActivity() {
                 // Keep ToolVerse inside the app; open portfolio/external links in browser
                 val isToolVerse = host == SITE_HOST && (
                     uri.path.isNullOrBlank() ||
+                        uri.path == "/analytics.html" ||
+                        uri.path == "/analytics" ||
                         uri.path!!.startsWith("/daily-tools") ||
                         uri.path!!.startsWith("/tools/")
                     )
@@ -285,18 +306,25 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPermissionRequest(request: PermissionRequest?) {
                 if (request == null) return
-                val needsCamera = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
-                if (!needsCamera) {
-                    request.grant(request.resources)
-                    return
+                val needList = mutableListOf<String>()
+                val alreadyGranted = mutableListOf<String>()
+                if (request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
+                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA)
+                        == PackageManager.PERMISSION_GRANTED
+                    ) alreadyGranted.add(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                    else needList.add(Manifest.permission.CAMERA)
                 }
-                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA)
-                    == PackageManager.PERMISSION_GRANTED
-                ) {
-                    request.grant(request.resources)
+                if (request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO)
+                        == PackageManager.PERMISSION_GRANTED
+                    ) alreadyGranted.add(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                    else needList.add(Manifest.permission.RECORD_AUDIO)
+                }
+                if (needList.isEmpty()) {
+                    request.grant(if (alreadyGranted.isNotEmpty()) alreadyGranted.toTypedArray() else request.resources)
                 } else {
                     pendingWebPermission = request
-                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    mediaPermissionsLauncher.launch(needList.toTypedArray())
                 }
             }
 
@@ -393,82 +421,183 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildSplashView(): FrameLayout {
         val density = resources.displayMetrics.density
-        val iconPx = (92 * density).toInt()
-        val padFrame = (10 * density).toInt()
+        val iconPx = (96 * density).toInt()
+        val padFrame = (12 * density).toInt()
 
         val rootSplash = FrameLayout(this).apply {
             background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
                 intArrayOf(
-                    Color.parseColor("#11224D"),
-                    Color.parseColor("#080F21"),
-                    Color.parseColor("#040711")
+                    Color.parseColor("#110D1C"),
+                    Color.parseColor("#1E1226"),
+                    Color.parseColor("#0A0914")
                 )
             )
         }
+
+        // Subtle Sunset Coral ambient glow matching locked launcher icon
+        rootSplash.addView(View(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                gradientType = android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT
+                gradientRadius = 270 * density
+                colors = intArrayOf(
+                    Color.parseColor("#44F97316"),
+                    Color.parseColor("#33E11D48"),
+                    Color.parseColor("#1F7C3AED"),
+                    Color.TRANSPARENT
+                )
+            }
+            layoutParams = FrameLayout.LayoutParams(
+                (400 * density).toInt(),
+                (400 * density).toInt(),
+                Gravity.CENTER
+            )
+        })
 
         val center = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             alpha = 0f
-            scaleX = 0.90f
-            scaleY = 0.90f
+            scaleX = 0.88f
+            scaleY = 0.88f
             setPadding((32 * density).toInt(), (32 * density).toInt(), (32 * density).toInt(), (32 * density).toInt())
+
+            val orbitSize = (196 * density).toInt()
+            val innerRingPx = (154 * density).toInt()
+            val dotPx = (20 * density).toInt()
+
+            fun makeOrbitDot(hex1: String, hex2: String, gravity: Int): View {
+                return View(this@MainActivity).apply {
+                    background = android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(Color.parseColor(hex1), Color.parseColor(hex2))
+                    ).apply {
+                        cornerRadius = 6 * density
+                        setStroke((1 * density).toInt().coerceAtLeast(1), Color.parseColor("#66FFFFFF"))
+                    }
+                    elevation = 6 * density
+                    layoutParams = FrameLayout.LayoutParams(dotPx, dotPx, gravity)
+                }
+            }
+
+            // Inner spinning orbit with PDF (red) & Photo (sky) jewel nodes (0 extra APK KB!)
+            val innerOrbit = FrameLayout(this@MainActivity).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setStroke((1 * density).toInt().coerceAtLeast(1), Color.parseColor("#33FFFFFF"), 6 * density, 5 * density)
+                }
+                addView(makeOrbitDot("#F87171", "#DC2626", Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+                addView(makeOrbitDot("#38BDF8", "#0284C7", Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+                layoutParams = FrameLayout.LayoutParams(innerRingPx, innerRingPx, Gravity.CENTER)
+                animate().rotation(360f).setDuration(9000L)
+                    .setInterpolator(android.view.animation.LinearInterpolator()).start()
+            }
+
+            // Outer counter-spinning orbit with Calendar (rose) & Signature (violet) jewel nodes
+            val outerOrbit = FrameLayout(this@MainActivity).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setStroke((1 * density).toInt().coerceAtLeast(1), Color.parseColor("#38F472B6"))
+                }
+                addView(makeOrbitDot("#FB7185", "#BE123C", Gravity.END or Gravity.CENTER_VERTICAL))
+                addView(makeOrbitDot("#A855F7", "#6D28D9", Gravity.START or Gravity.CENTER_VERTICAL))
+                layoutParams = FrameLayout.LayoutParams(orbitSize, orbitSize, Gravity.CENTER)
+                animate().rotation(-360f).setDuration(12000L)
+                    .setInterpolator(android.view.animation.LinearInterpolator()).start()
+            }
 
             val iconFrame = FrameLayout(this@MainActivity).apply {
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(Color.parseColor("#1A38BDF8"))
-                    cornerRadius = 28 * density
-                    setStroke((1.5f * density).toInt(), Color.parseColor("#6638BDF8"))
+                    setColor(Color.parseColor("#22FFFFFF"))
+                    cornerRadius = 26 * density
+                    setStroke((1.5f * density).toInt(), Color.parseColor("#66FFFFFF"))
                 }
-                setPadding(padFrame, padFrame, padFrame, padFrame)
-                elevation = 12 * density
+                setPadding(padFrame / 2, padFrame / 2, padFrame / 2, padFrame / 2)
+                elevation = 18 * density
+                clipToOutline = true
                 addView(ImageView(this@MainActivity).apply {
                     setImageResource(R.mipmap.ic_launcher)
-                    layoutParams = FrameLayout.LayoutParams(iconPx, iconPx)
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = 20 * density
+                    }
+                    clipToOutline = true
+                    layoutParams = FrameLayout.LayoutParams((86 * density).toInt(), (86 * density).toInt())
                 })
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = (20 * density).toInt() }
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
             }
-            addView(iconFrame)
 
+            val portalBox = FrameLayout(this@MainActivity).apply {
+                addView(outerOrbit)
+                addView(innerOrbit)
+                addView(iconFrame)
+                layoutParams = LinearLayout.LayoutParams(orbitSize, orbitSize).apply {
+                    bottomMargin = (14 * density).toInt()
+                }
+            }
+            addView(portalBox)
+
+            val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            val greet = when {
+                hour < 12 -> "Good morning · Welcome to"
+                hour < 17 -> "Good afternoon · Welcome to"
+                else -> "Good evening · Welcome to"
+            }
+            addView(TextView(this@MainActivity).apply {
+                text = greet.uppercase()
+                textSize = 10.5f
+                letterSpacing = 0.14f
+                setTextColor(Color.parseColor("#FDA4AF"))
+                gravity = Gravity.CENTER
+                alpha = 0f
+                translationY = 8 * density
+                animate().alpha(1f).translationY(0f).setStartDelay(180L).setDuration(380L).start()
+            })
             addView(TextView(this@MainActivity).apply {
                 text = "KP ToolVerse"
-                textSize = 27f
-                letterSpacing = 0.03f
+                textSize = 29f
+                letterSpacing = -0.025f
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
+                alpha = 0f
+                translationY = 10 * density
+                animate().alpha(1f).translationY(0f).setStartDelay(260L).setDuration(420L).start()
             })
             addView(TextView(this@MainActivity).apply {
-                text = "Free · Safe · Fast · Reliable"
-                textSize = 13f
-                letterSpacing = 0.04f
-                setTextColor(Color.parseColor("#93C5FD"))
+                text = "All-in-One Studio · 100% Free & Private"
+                textSize = 12.5f
+                letterSpacing = 0.03f
+                setTextColor(Color.parseColor("#CBD5E1"))
                 gravity = Gravity.CENTER
-                setPadding(0, (6 * density).toInt(), 0, (28 * density).toInt())
+                setPadding(0, (6 * density).toInt(), 0, (24 * density).toInt())
+                alpha = 0f
+                animate().alpha(1f).setStartDelay(360L).setDuration(400L).start()
             })
-            addView(ProgressBar(this@MainActivity).apply {
+            addView(ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
                 isIndeterminate = true
-                indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#FACC15"))
-                layoutParams = LinearLayout.LayoutParams((32 * density).toInt(), (32 * density).toInt())
+                indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#FB7185"))
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#24FFFFFF"))
+                layoutParams = LinearLayout.LayoutParams((128 * density).toInt(), (4 * density).toInt().coerceAtLeast(6))
             })
             addView(TextView(this@MainActivity).apply {
-                text = "Opening studio…"
+                text = "Preparing your workspace…"
                 textSize = 11.5f
-                setTextColor(Color.parseColor("#64748B"))
+                setTextColor(Color.parseColor("#94A3B8"))
                 gravity = Gravity.CENTER
-                setPadding(0, (12 * density).toInt(), 0, 0)
+                setPadding(0, (14 * density).toInt(), 0, 0)
             })
         }
 
         val footer = TextView(this).apply {
-            text = "v${BuildConfig.VERSION_NAME} · Built by Kanan Pandit"
+            text = "v${BuildConfig.VERSION_NAME} · Kanan Pandit"
             textSize = 11.5f
             letterSpacing = 0.03f
-            setTextColor(Color.parseColor("#475569"))
+            setTextColor(Color.parseColor("#64748B"))
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, (28 * density).toInt())
         }
@@ -488,7 +617,8 @@ class MainActivity : AppCompatActivity() {
             .alpha(1f)
             .scaleX(1f)
             .scaleY(1f)
-            .setDuration(420L)
+            .setInterpolator(android.view.animation.OvershootInterpolator(0.9f))
+            .setDuration(460L)
             .start()
 
         return rootSplash
@@ -499,7 +629,10 @@ class MainActivity : AppCompatActivity() {
         splashDismissed = true
         splashView.animate()
             .alpha(0f)
-            .setDuration(260L)
+            .scaleX(1.22f)
+            .scaleY(1.22f)
+            .setDuration(320L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator())
             .withEndAction { splashView.visibility = View.GONE }
             .start()
     }
